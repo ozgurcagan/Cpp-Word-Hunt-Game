@@ -1,338 +1,238 @@
+#include "game.h"
+
+#include <chrono>
+#include <fstream>
 #include <iostream>
-#include <fstream>   
-#include <vector>    
-#include <string>    
-#include <cstdlib>   
-#include <ctime>     
-#include <algorithm> 
-#include <chrono>    
-#include <thread>    
-#include <windows.h> 
+#include <random>
+#include <string>
+#include <vector>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 using namespace std;
 
-// 
-// AYARLAR VE GÖRSELLİK
-// =============================================================
+// --- KONSOL ---
 
-enum Renkler {
-    SIYAH = 0, MAVI = 1, YESIL = 2, TURKUAZ = 3, KIRMIZI = 4, 
-    MOR = 5, SARI = 6, BEYAZ = 7, GRI = 8, 
-    PARLAK_MAVI = 9, PARLAK_YESIL = 10, PARLAK_TURKUAZ = 11, 
-    PARLAK_KIRMIZI = 12, PARLAK_SARI = 14, PARLAK_BEYAZ = 15
-};
+enum Renk { GRI = 8, BEYAZ = 15, MAVI = 9, YESIL = 10, TURKUAZ = 11, KIRMIZI = 12, SARI = 14 };
 
-void renkVer(int renkKodu) {
-    SetConsoleTextAttribute(GetStdHandle(STD_OUTPUT_HANDLE), renkKodu);
+void renkVer(Renk renk) {
+    cout.flush();
+#ifdef _WIN32
+    SetConsoleTextAttribute(GetStdHandle(STD_OUTPUT_HANDLE), static_cast<WORD>(renk));
+#else
+    const char* kod = renk == GRI ? "90" : renk == MAVI ? "94" : renk == YESIL ? "92" : renk == TURKUAZ ? "96"
+                    : renk == KIRMIZI ? "91" : renk == SARI ? "93" : "0";
+    cout << "\033[" << kod << "m";
+#endif
 }
 
-
-void imleciKapat() {
-    HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
-    CONSOLE_CURSOR_INFO cursorInfo;
-    GetConsoleCursorInfo(hOut, &cursorInfo);
-    cursorInfo.bVisible = false;
-    SetConsoleCursorInfo(hOut, &cursorInfo);
+void ekraniTemizle() {
+    cout.flush();
+#ifdef _WIN32
+    HANDLE konsol = GetStdHandle(STD_OUTPUT_HANDLE);
+    CONSOLE_SCREEN_BUFFER_INFO bilgi;
+    if (!GetConsoleScreenBufferInfo(konsol, &bilgi)) {  // cikti bir dosyaya gidiyor
+        cout << "\n";
+        return;
+    }
+    const DWORD hucre = static_cast<DWORD>(bilgi.dwSize.X) * bilgi.dwSize.Y;
+    DWORD yazilan;
+    FillConsoleOutputCharacterA(konsol, ' ', hucre, {0, 0}, &yazilan);
+    FillConsoleOutputAttribute(konsol, bilgi.wAttributes, hucre, {0, 0}, &yazilan);
+    SetConsoleCursorPosition(konsol, {0, 0});
+#else
+    cout << "\033[2J\033[H";
+#endif
 }
 
-
-void pencereAyari() {
-    HWND console = GetConsoleWindow();
-    SetConsoleTitle("KELIME AVI"); 
-    
-    SetWindowLong(console, GWL_STYLE, GetWindowLong(console, GWL_STYLE) & ~WS_MAXIMIZEBOX & ~WS_SIZEBOX);
-    
-    HANDLE hOut = GetStdHandle(STD_OUTPUT_HANDLE);
-    COORD bufferSize = {80, 40};
-    SetConsoleScreenBufferSize(hOut, bufferSize);
-    SMALL_RECT windowSize = {0, 0, 79, 39};
-    SetConsoleWindowInfo(hOut, TRUE, &windowSize);
+// Girdi biterse (Ctrl+Z, kapanan pencere) false doner, oyun duzgunce kapanir.
+bool satirOku(string& satir) {
+    cout.flush();
+    if (!getline(cin, satir)) return false;
+    const size_t bas = satir.find_first_not_of(" \t\r");
+    if (bas == string::npos) {
+        satir.clear();
+    } else {
+        satir = satir.substr(bas, satir.find_last_not_of(" \t\r") - bas + 1);
+    }
+    return true;
 }
 
-void yuklemeEkrani() {
-    system("cls");
-    renkVer(PARLAK_TURKUAZ);
-    cout << "\n\n\n\n\n\n\n\n\n\t\t\t      OYUN BASLATILIYOR...\n\t\t\t";
-    cout << char(221);
-    for (int i = 0; i < 25; i++) { cout << char(219); Sleep(25); }
-    cout << char(222);
+bool enterBekle(const string& mesaj) {
+    renkVer(GRI);
+    cout << "\n" << mesaj;
+    string bos;
+    const bool devam = satirOku(bos);
     renkVer(BEYAZ);
-    Sleep(300);
+    return devam;
 }
 
-const string ADAM_ASMACA[7] = {
-    "  +---+\n  |   |\n  O   |\n /|\\  |\n / \\  |\n      |\n=========", 
-    "  +---+\n  |   |\n  O   |\n /|\\  |\n /    |\n      |\n=========",
-    "  +---+\n  |   |\n  O   |\n /|\\  |\n      |\n      |\n=========",
-    "  +---+\n  |   |\n  O   |\n /|   |\n      |\n      |\n=========",
-    "  +---+\n  |   |\n  O   |\n  |   |\n      |\n      |\n=========",
-    "  +---+\n  |   |\n  O   |\n      |\n      |\n      |\n=========",
-    "  +---+\n  |   |\n      |\n      |\n      |\n      |\n========="
-};
+string doldur(string metin, size_t genislik) {
+    if (metin.size() < genislik) metin.append(genislik - metin.size(), ' ');
+    return metin;
+}
 
-// 
-// VERİ VE OYUNCU SİSTEMİ
-// 
+void kutu(const vector<string>& satirlar, Renk renk) {
+    renkVer(renk);
+    const string cizgi = "+" + string(50, '-') + "+\n";
+    cout << cizgi;
+    for (const string& s : satirlar) cout << "| " << doldur(s, 48) << " |\n";
+    cout << cizgi;
+    renkVer(BEYAZ);
+}
 
-struct KelimeVerisi {
-    string kategori;
-    string kelime;
-    string ipucu;
-};
+// --- EKRANLAR ---
 
-class OyuncuYonetimi {
-public:
-    string isim;
-    int oynanan, kazanilan, toplamPuan;
-    
-    OyuncuYonetimi() : isim("Misafir"), oynanan(0), kazanilan(0), toplamPuan(0) {}
+vector<KelimeVerisi> kelimeleriYukle() {
+    ifstream dosya("words.txt");
+    vector<KelimeVerisi> liste;
+    if (dosya) liste = kelimeleriOku(dosya);
+    return liste.empty() ? yedekKelimeler() : liste;
+}
 
-    void profilYukle(string girilenIsim) {
-        isim = girilenIsim;
-        ifstream dosya(isim + "_profil.txt");
-        if (dosya.is_open()) { dosya >> oynanan >> kazanilan >> toplamPuan; dosya.close(); }
-    }
-    
-    void kaydet() {
-        ofstream dosya(isim + "_profil.txt");
-        if (dosya.is_open()) { dosya << oynanan << "\n" << kazanilan << "\n" << toplamPuan; dosya.close(); }
-    }
+void oyuncuKarti(const OyuncuYonetimi& oyuncu) {
+    kutu({"OYUNCU KARTI", "Isim        : " + oyuncu.isim(), "Oynanan     : " + to_string(oyuncu.oynanan()),
+          "Galibiyet   : " + to_string(oyuncu.kazanilan()), "Toplam puan : " + to_string(oyuncu.toplamPuan())},
+         SARI);
+}
 
-    void kartiGoster() {
-        renkVer(PARLAK_SARI);
-        cout << "\n\t" << char(201); for(int i=0; i<40; i++) cout << char(205); cout << char(187) << "\n";
-        cout << "\t" << char(186) << "            OYUNCU KARTI                " << char(186) << "\n";
-        cout << "\t" << char(204); for(int i=0; i<40; i++) cout << char(205); cout << char(185) << "\n";
-        cout << "\t" << char(186) << " Isim       : " << isim; for(int i=0; i < (26 - isim.length()); i++) cout << " "; cout << char(186) << "\n";
-        cout << "\t" << char(186) << " Oynanan    : " << oynanan << "\t\t\t " << char(186) << "\n";
-        cout << "\t" << char(186) << " Galibiyet  : " << kazanilan << "\t\t\t " << char(186) << "\n";
-        cout << "\t" << char(186) << " Toplam Puan: " << toplamPuan << "\t\t\t " << char(186) << "\n";
-        cout << "\t" << char(200); for(int i=0; i<40; i++) cout << char(205); cout << char(188) << "\n";
-        renkVer(BEYAZ);
-    }
-};
-
-// 
-// OYUN MOTORU
-//
-
-class OyunMotoru {
-private:
-    KelimeVerisi veri;
-    string gorunenKelime;
-    int can, maxCan;
-    vector<char> girilenHarfler;
-    OyuncuYonetimi* oyuncu;
-    chrono::steady_clock::time_point sureBaslangic;
-
-    // (Dosya Yoksa Yedek Devreye Girer)
-    vector<KelimeVerisi> kelimeHavuzu(string secilenKat) {
-        vector<KelimeVerisi> liste;
-        
-        
-        ifstream dosya("words.txt");
-        if (dosya.is_open()) {
-            string k, w, h;
-            while (dosya >> k >> w >> h) {
-                replace(h.begin(), h.end(), '_', ' ');
-                if (secilenKat == "HEPSI" || k == secilenKat) liste.push_back({k, w, h});
-            }
-            dosya.close();
-        }
-
-        // 2.YEDEKLER
-        if (liste.empty()) {
-            vector<KelimeVerisi> yedekDepo = {
-                {"TEKNOLOJI", "bilgisayar", "Kod yazilan makine"},
-                {"TEKNOLOJI", "yazilim", "Donanima can veren"},
-                {"TEKNOLOJI", "donanim", "Fiziksel parcalar"},
-                {"TEKNOLOJI", "internet", "Dunya capinda ag"},
-                {"TEKNOLOJI", "klavye", "Yazi yazma araci"},
-                {"TEKNOLOJI", "robot", "Otonom makine"},
-                {"TEKNOLOJI", "telefon", "Iletisim cihazi"},
-                {"TEKNOLOJI", "uydu", "Uzay iletisimi"},
-                {"MEYVE", "elma", "Kirmizi veya yesil"},
-                {"MEYVE", "armut", "Sari ve yumusak"},
-                {"MEYVE", "muz", "Uzun ve sari"},
-                {"MEYVE", "cilek", "Kucuk kirmizi benekli"},
-                {"MEYVE", "karpuz", "Yazin yenir ici kirmizi"},
-                {"MEYVE", "kiraz", "Sapli kirmizi meyve"},
-                {"SEHIR", "ankara", "Baskent"},
-                {"SEHIR", "istanbul", "Metropol"},
-                {"SEHIR", "izmir", "Ege'nin incisi"},
-                {"SEHIR", "adana", "Kebap diyari"},
-                {"SEHIR", "bursa", "Yesil sehir"},
-                {"SEHIR", "antalya", "Turizm cenneti"},
-                {"HAYVAN", "aslan", "Ormanlarin krali"},
-                {"HAYVAN", "kedi", "Miyavlayan dost"},
-                {"HAYVAN", "kopek", "Sadik dost"},
-                {"HAYVAN", "kartal", "Goklerin hakimi"},
-                {"HAYVAN", "yunus", "Denizdeki memeli"},
-                {"HAYVAN", "zurafa", "Uzun boyunlu"}
-            };
-
-            for(auto& v : yedekDepo) {
-                if (secilenKat == "HEPSI" || v.kategori == secilenKat) {
-                    liste.push_back(v);
-                }
-            }
-        }
-        return liste;
-    }
-
-    void harfiAc(char c) {
-        for (size_t i = 0; i < veri.kelime.length(); i++) {
-            if (veri.kelime[i] == c) gorunenKelime[i] = c;
-        }
-    }
-
-public:
-    OyunMotoru(OyuncuYonetimi* o) : oyuncu(o) {}
-
-    string kategoriEkrani() {
-        int secim;
-        system("cls");
-        renkVer(PARLAK_TURKUAZ);
-        cout << "==========================================\n           KATEGORI SECIMI\n==========================================\n";
-        renkVer(BEYAZ);
-        cout << " [1] MEYVE\n [2] SEHIR\n [3] HAYVAN\n [4] TEKNOLOJI\n [5] KARISIK (HEPSI)\n";
-        renkVer(PARLAK_SARI);
+bool secimYap(const string& baslik, const vector<string>& secenekler, size_t& secim) {
+    while (true) {
+        ekraniTemizle();
+        kutu({baslik}, TURKUAZ);
+        for (size_t i = 0; i < secenekler.size(); ++i) cout << " [" << i + 1 << "] " << secenekler[i] << "\n";
+        renkVer(SARI);
         cout << ">> Seciminiz: ";
-        if (!(cin >> secim)) { cin.clear(); cin.ignore(10000, '\n'); return "HEPSI"; }
-        switch(secim) {
-            case 1: return "MEYVE"; case 2: return "SEHIR"; case 3: return "HAYVAN"; case 4: return "TEKNOLOJI"; default: return "HEPSI";
+        renkVer(BEYAZ);
+        string giris;
+        if (!satirOku(giris)) return false;
+        if (giris.size() == 1 && giris[0] >= '1' && static_cast<size_t>(giris[0] - '1') < secenekler.size()) {
+            secim = static_cast<size_t>(giris[0] - '1');
+            return true;
+        }
+    }
+}
+
+void oyunEkrani(const OyunMotoru& oyun, const string& mesaj, Renk mesajRengi) {
+    ekraniTemizle();
+    kutu({"Kategori: " + oyun.veri().kategori, "Uzunluk : " + to_string(oyun.veri().kelime.size()) + " harf",
+          "Puan    : " + to_string(oyun.puan()) + "   Can: " + to_string(oyun.can()) + "/" + to_string(oyun.maxCan())},
+         MAVI);
+    renkVer(KIRMIZI);
+    cout << "\n" << adamAsmaca(oyun.can(), oyun.maxCan()) << "\n\n";
+    renkVer(BEYAZ);
+    cout << "\t";
+    for (char c : oyun.gorunen()) cout << c << " ";
+    cout << "\n\n";
+    renkVer(GRI);
+    cout << "Denenen harfler: ";
+    for (char c : oyun.denenenler()) cout << c << " ";
+    cout << "\n";
+    if (!mesaj.empty()) {
+        renkVer(mesajRengi);
+        cout << "\n" << mesaj << "\n";
+    }
+    renkVer(SARI);
+    cout << "\nHarf ya da kelimenin tamamini yaz. [1] Ipucu (-" << OyunMotoru::IPUCU_BEDELI << " puan)\n>> ";
+    renkVer(BEYAZ);
+}
+
+// Girdi biterse false doner.
+bool oyna(OyuncuYonetimi& oyuncu, const vector<KelimeVerisi>& kelimeler, mt19937& rastgele) {
+    static const vector<string> KATEGORILER = {"MEYVE", "SEHIR", "HAYVAN", "TEKNOLOJI", "KARISIK"};
+    static const int CANLAR[] = {8, 6, 4};
+    size_t kategori = 0, zorluk = 0;
+    if (!secimYap("KATEGORI SECIMI", KATEGORILER, kategori)) return false;
+    if (!secimYap("ZORLUK SEVIYESI", {"KOLAY (8 can)", "ORTA  (6 can)", "ZOR   (4 can)"}, zorluk)) return false;
+
+    vector<KelimeVerisi> havuz =
+        kategoriyeGoreSec(kelimeler, kategori == 4 ? string("HEPSI") : KATEGORILER[kategori]);
+    if (havuz.empty()) havuz = kategoriyeGoreSec(yedekKelimeler(), KATEGORILER[kategori]);
+
+    OyunMotoru oyun(havuz[uniform_int_distribution<size_t>(0, havuz.size() - 1)(rastgele)], CANLAR[zorluk]);
+    string mesaj;
+    Renk mesajRengi = BEYAZ;
+    while (!oyun.bitti()) {
+        oyunEkrani(oyun, mesaj, mesajRengi);
+        const auto baslangic = chrono::steady_clock::now();
+        string giris;
+        if (!satirOku(giris)) return false;
+        const auto sure = chrono::duration_cast<chrono::seconds>(chrono::steady_clock::now() - baslangic).count();
+
+        mesajRengi = KIRMIZI;
+        if (giris == "1" && sure <= OyunMotoru::HAMLE_SURESI) {
+            char harf = 0;
+            switch (oyun.ipucuAl(rastgele(), harf)) {
+                case IpucuSonucu::ACILDI:
+                    mesajRengi = TURKUAZ;
+                    mesaj = "Ipucu: " + oyun.veri().ipucu + ". '" + harf + "' harfi acildi.";
+                    break;
+                case IpucuSonucu::PUAN_YETMIYOR: mesaj = "Ipucu icin en az 30 puan gerekiyor."; break;
+                case IpucuSonucu::KULLANILDI: mesaj = "Bu kelimenin ipucu kullanildi: " + oyun.veri().ipucu; break;
+            }
+            continue;
+        }
+        switch (oyun.tahminEt(giris, sure)) {
+            case HamleSonucu::DOGRU: mesajRengi = YESIL; mesaj = "Dogru!"; break;
+            case HamleSonucu::YANLIS: mesaj = "Yanlis, bir can gitti."; break;
+            case HamleSonucu::TEKRAR: mesaj = "Bu harfi zaten denedin."; break;
+            case HamleSonucu::GECERSIZ:
+                mesaj = "a-z arasi tek harf ya da " + to_string(oyun.veri().kelime.size()) + " harfli bir kelime yaz.";
+                break;
+            case HamleSonucu::SURE_DOLDU: mesaj = "60 saniye doldu, bir can gitti."; break;
         }
     }
 
-    void baslat(int zorluk) {
-        string kategori = kategoriEkrani();
-        vector<KelimeVerisi> havuz = kelimeHavuzu(kategori);
-        
-        if (havuz.empty()) {
-            cout << "\n[HATA] Kelime bulunamadi! Program kapatiliyor.\n"; system("pause"); return;
-        }
-
-        srand(time(nullptr));
-        veri = havuz[rand() % havuz.size()];
-        transform(veri.kelime.begin(), veri.kelime.end(), veri.kelime.begin(), ::tolower);
-
-        gorunenKelime = string(veri.kelime.length(), '_');
-        girilenHarfler.clear();
-        can = zorluk; maxCan = zorluk;
-        int puan = 0; bool ipucuAlindi = false;
-        
-        oyuncu->oynanan++;
-        sureBaslangic = chrono::steady_clock::now();
-
-        
-        while (can > 0 && gorunenKelime != veri.kelime) {
-            system("cls"); 
-            
-            // UI
-            renkVer(PARLAK_MAVI);
-            cout << char(201); for(int i=0; i<50; i++) cout << char(205); cout << char(187) << "\n";
-            cout << char(186) << " Kategori: " << veri.kategori; for(int i=0; i < (39 - veri.kategori.length()); i++) cout << " "; cout << char(186) << "\n";
-            cout << char(186) << " Uzunluk: " << veri.kelime.length() << " Harf"; for(int i=0; i < (39 - 13); i++) cout << " "; cout << char(186) << "\n";
-            cout << char(186) << " Puan: " << puan << " | Can: " << can << "/" << maxCan << "                            " << char(186) << "\n";
-            cout << char(200); for(int i=0; i<50; i++) cout << char(205); cout << char(188) << "\n";
-            
-            // Adam Asmaca
-            renkVer(PARLAK_KIRMIZI);
-            int resimNo = (maxCan == 8) ? ((can > 6) ? 6 : can) : ((maxCan == 6) ? can : (can * 1.5));
-            if(resimNo > 6) resimNo = 6;
-            cout << "\n" << ADAM_ASMACA[resimNo] << "\n\n";
-
-            // Kelime
-            renkVer(PARLAK_BEYAZ);
-            cout << "\t"; for (char c : gorunenKelime) cout << c << " "; cout << "\n\n";
-            renkVer(GRI); cout << "Kullanilanlar: "; for(char c : girilenHarfler) cout << c << ", "; cout << "\n";
-            
-            renkVer(PARLAK_SARI); 
-            cout << "--------------------------------------------------\n[1] Ipucu & Harf Ac (-30 Puan) | [Harf] Tahmin Et\n>> Hamle: ";
-            
-            string giris; cin >> giris;
-            auto suan = chrono::steady_clock::now();
-            if (chrono::duration_cast<chrono::seconds>(suan - sureBaslangic).count() > 60) {
-                renkVer(PARLAK_KIRMIZI); cout << "\n!!! SURE DOLDU !!! (-1 Can)\n"; can--; sureBaslangic = chrono::steady_clock::now(); Sleep(1500); continue;
-            }
-
-            // İPUCU SİSTEMİ
-            if (giris == "1") {
-                if (!ipucuAlindi && puan >= 30) {
-                    puan -= 30; 
-                    ipucuAlindi = true; 
-                    
-                    renkVer(PARLAK_TURKUAZ); 
-                    cout << "\n>> IPUCU: " << veri.ipucu << "\n";
-
-                    
-                    vector<int> kapaliIndeksler;
-                    for(int i=0; i<veri.kelime.length(); i++) {
-                        if(gorunenKelime[i] == '_') kapaliIndeksler.push_back(i);
-                    }
-                    if(!kapaliIndeksler.empty()) {
-                        int rastgeleIndex = kapaliIndeksler[rand() % kapaliIndeksler.size()];
-                        char acilacakHarf = veri.kelime[rastgeleIndex];
-                        harfiAc(acilacakHarf);
-                        girilenHarfler.push_back(acilacakHarf);
-                        cout << ">> Sansina '" << acilacakHarf << "' harfi acildi!\n";
-                    }
-
-                    Sleep(2500);
-                } else { 
-                    renkVer(KIRMIZI); 
-                    cout << "\n>> Yetersiz puan veya ipucu zaten kullanildi!\n"; 
-                    Sleep(1000); 
-                }
-                continue;
-            }
-
-            char tahmin = tolower(giris[0]);
-            bool zatenVar = false;
-            for(char c : girilenHarfler) if(c == tahmin) zatenVar = true;
-            if(zatenVar) { cout << ">> Zaten denedin.\n"; Sleep(800); continue; }
-
-            girilenHarfler.push_back(tahmin);
-            if (veri.kelime.find(tahmin) != string::npos) {
-                harfiAc(tahmin); 
-                int kazanc = 10 * (maxCan - (maxCan - can) + 1); 
-                puan += kazanc;
-            } else { can--; puan -= 15; if(puan < 0) puan = 0; }
-        }
-
-        system("cls");
-        if (gorunenKelime == veri.kelime) {
-            renkVer(PARLAK_YESIL); cout << "\n       TEBRIKLER " << oyuncu->isim << "!       \n      _________\n     |         |\n     | KAZANDIN|\n     |_________|\n\n Kelime: " << veri.kelime << "\n Toplam Puan: " << puan << "\n";
-            oyuncu->kazanilan++; oyuncu->toplamPuan += puan;
-        } else {
-            renkVer(PARLAK_KIRMIZI); cout << "\n       KAYBETTIN...       \n" << ADAM_ASMACA[0] << "\n\n Dogru Kelime: " << veri.kelime << "\n";
-        }
-        oyuncu->kaydet(); renkVer(BEYAZ); cout << "\nDevam etmek icin bir tusa basin..."; system("pause > nul");
+    oyuncu.oyunuIsle(oyun.kazandi(), oyun.puan());
+    ekraniTemizle();
+    if (oyun.kazandi()) {
+        kutu({"KAZANDIN, " + oyuncu.isim() + "!", "Kelime: " + oyun.veri().kelime,
+              "Puan  : " + to_string(oyun.puan())}, YESIL);
+    } else {
+        renkVer(KIRMIZI);
+        cout << adamAsmaca(0, oyun.maxCan()) << "\n\n";
+        kutu({"KAYBETTIN", "Dogru kelime: " + oyun.veri().kelime}, KIRMIZI);
     }
-};
+    oyuncuKarti(oyuncu);
+    if (!oyuncu.kaydet()) {
+        renkVer(KIRMIZI);
+        cout << "Profil dosyasi kaydedilemedi.\n";
+        renkVer(BEYAZ);
+    }
+    return true;
+}
 
 int main() {
-    setlocale(LC_ALL, "Turkish");
-    pencereAyari(); imleciKapat(); yuklemeEkrani();
+#ifdef _WIN32
+    SetConsoleTitleA("Kelime Avi");
+#endif
+    mt19937 rastgele(random_device{}() ^
+                     static_cast<unsigned>(chrono::high_resolution_clock::now().time_since_epoch().count()));
+    const vector<KelimeVerisi> kelimeler = kelimeleriYukle();
 
-    string isim; char devamMi;
-    system("cls"); renkVer(PARLAK_TURKUAZ);
-    cout << "\n\n\t##########################################\n\t#                                        #\n\t#             KELIME AVI                 #\n\t#                                        #\n\t##########################################\n\n";
-    renkVer(BEYAZ); cout << "\tKullanici Adi Giriniz: "; cin >> isim;
-    
-    OyuncuYonetimi oyuncu; oyuncu.profilYukle(isim); oyuncu.kartiGoster();
-    cout << "\n\tBaslamak icin ENTER'a basin..."; system("pause > nul");
+    ekraniTemizle();
+    kutu({"", "                 KELIME AVI", ""}, TURKUAZ);
+    string isim;
+    while (true) {
+        cout << "\nOyuncu adi (harf, rakam, - ve _, en fazla 20): ";
+        if (!satirOku(isim)) return 0;
+        if (isimGecerli(isim)) break;
+        cout << "Bu ad kullanilamaz.\n";
+    }
+    OyuncuYonetimi oyuncu(isim);
+    oyuncu.yukle();
+    cout << "\n";
+    oyuncuKarti(oyuncu);
+    if (!enterBekle("Baslamak icin Enter'a bas...")) return 0;
 
-    do {
-        int zorluk; system("cls"); renkVer(PARLAK_SARI); cout << "\n\t=== ZORLUK SEVIYESI ===\n"; renkVer(BEYAZ);
-        cout << "\t[1] KOLAY (8 Hak)\n\t[2] ORTA  (6 Hak)\n\t[3] ZOR   (4 Hak)\n"; renkVer(PARLAK_SARI); cout << "\t>> Secim: ";
-        if (!(cin >> zorluk)) { cin.clear(); cin.ignore(10000, '\n'); zorluk = 1; }
-        int hak = (zorluk == 1) ? 8 : (zorluk == 2) ? 6 : 4;
-
-        OyunMotoru motor(&oyuncu); motor.baslat(hak);
-
-        system("cls"); renkVer(PARLAK_MAVI); cout << "\n\n\tTekrar oynamak ister misin? (e/h): "; cin >> devamMi;
-    } while (devamMi == 'e' || devamMi == 'E');
-
+    while (oyna(oyuncu, kelimeler, rastgele)) {
+        cout << "\nTekrar oynamak ister misin? (e/h): ";
+        string cevap;
+        if (!satirOku(cevap) || (cevap != "e" && cevap != "E")) break;
+    }
+    renkVer(BEYAZ);
+    cout << "\nGorusuruz!\n";
     return 0;
 }

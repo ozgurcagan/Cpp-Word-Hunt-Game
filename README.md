@@ -1,47 +1,58 @@
-# 🎮 C++ Word Hunt (Kelime Avı)
+# Kelime Avı (C++ Word Hunt)
 
-Advanced console-based Word Hunt / Hangman game developed using C++. This project demonstrates Object-Oriented Programming (OOP) principles, file handling, and custom console UI design.
-
-![C++](https://img.shields.io/badge/C++-Solutions-blue.svg?style=flat&logo=c%2B%2B)
-![Status](https://img.shields.io/badge/Status-Finished-green.svg)
-
-## Features
-
-* ** Profile System:** Saves player stats (wins, games played, total score) to a file.
-* ** File Handling:** Reads words dynamically from `words.txt`. Includes a **Backup System** if the file is missing.
-* ** Custom UI:** Colorful console interface, ASCII art animations, and fixed window size.
-* ** Smart Hint System:** AI-like hint logic that reveals a random letter along with a text clue.
-* ** Time Challenge:** 60-second timer for each move.
-* ** Scoring Logic:** Dynamic scoring based on difficulty level and remaining lives.
-
-##  How to Run
-
-1.  Ensure you have a C++ compiler (g++).
-2.  Clone the repository or download `main.cpp`.
-3.  Compile the code:
-    ```bash
-    g++ main.cpp -o game
-    ```
-4.  Run the executable:
-    ```bash
-    ./game
-    ```
-
-> **Note:** This project uses the `windows.h` library for console manipulation (colors, window size). Therefore, it is designed to run natively on **Windows** operating systems.
-
-##  Screenshots
-
-The game features a custom "Application-like" console window:
+A hangman style word game for the console, written in C++. The game itself is in Turkish.
 
 ```text
-+------------------------------------------+
-|            KELIME AVI PRO                |
-+------------------------------------------+
-|  [1] MEYVE                               |
-|  [2] SEHIR                               |
-|  [3] HAYVAN                              |
-+------------------------------------------+
++--------------------------------------------------+
+| Kategori: SEHIR                                  |
+| Uzunluk : 5 harf                                 |
+| Puan    : 85   Can: 1/8                          |
++--------------------------------------------------+
 
+  +---+
+  |   |
+  O   |
+ /|\  |
+ /    |
+      |
+=========
 
-Developed by [Özgür Çağan]
+        a _ d i _
+```
 
+## How it plays
+
+- Pick a category (fruit, city, animal, technology or mixed) and a difficulty: 8, 6 or 4 lives.
+- Guess one letter at a time, or type the whole word.
+- A right letter earns 10 points for each life you have left, plus 10. A wrong guess costs a life and 15 points.
+- Type `1` for a hint. It shows the clue and opens a random letter, costs 30 points and works once per word.
+- You have 60 seconds for each move. If you take longer, the move doesn't count and you lose a life.
+- Games, wins and total score are saved in `<name>_profil.txt`.
+
+## Build and run
+
+You need g++ with C++17 (MinGW-w64 on Windows).
+
+```bash
+g++ main.cpp game.cpp -o kelime-avi -std=c++17 -static
+```
+
+Run it from this folder, so it finds `words.txt`. Without that file it uses a short built-in list. It also builds on Linux.
+
+## Add your own words
+
+Each line in `words.txt` is `CATEGORY word clue`. Use only the letters a-z in the word, and underscores for spaces in the clue:
+
+```text
+MEYVE elma Kirmizi_veya_yesil
+```
+
+## Code
+
+- `game.h`, `game.cpp`: the rules, word list and player profile, with no console output
+- `main.cpp`: menus and screens
+- `tests/test_game.cpp`: tests for the rules
+
+```bash
+g++ tests/test_game.cpp game.cpp -o test_game -std=c++17 && ./test_game
+```

@@ -25,7 +25,7 @@ MEYVE cilek Kucuk_kirmizi_benekli
 MEYVE karpuz Disi_yesil_ici_kirmizi
 MEYVE kavun Sari_ve_tatli
 MEYVE kiraz Sapli_kirmizi
-MEYVE vişne Eksi_kirmizi
+MEYVE visne Eksi_kirmizi
 MEYVE seftali Tuylu_kabuklu
 MEYVE kayisi Turuncu_yumusak
 MEYVE uzum Salkimla_yetisir
@@ -73,7 +73,7 @@ HAYVAN maymun Muz_seven
 HAYVAN yilan Surungen
 HAYVAN kartal Goklerin_hakimi
 HAYVAN sahin Hizli_kus
-HAYVAN pinguen Buzul_kusu
+HAYVAN penguen Buzul_kusu
 HAYVAN yunus Akilli_deniz_canlisi
 HAYVAN balina En_buyuk_memeli
 HAYVAN kurbaga Ziplar_ve_yuzer

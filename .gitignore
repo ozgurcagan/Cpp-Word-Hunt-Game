@@ -1,0 +1,5 @@
+*.exe
+*.o
+*_profil.txt
+kelime-avi
+test_game

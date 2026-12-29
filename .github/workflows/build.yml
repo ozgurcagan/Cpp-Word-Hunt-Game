@@ -1,0 +1,34 @@
+name: Build and test
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          g++ main.cpp game.cpp -o kelime-avi -std=c++17 -Wall -Wextra -static
+          g++ tests/test_game.cpp game.cpp -o test_game -std=c++17 -Wall -Wextra -static
+      - name: Rules
+        run: ./test_game
+      - name: Play one full game
+        run: |
+          # Kelime ne olursa olsun a-z yazilinca oyun biter
+          { printf 'ci-oyuncu\n\n5\n1\n'; printf '%s\n' {a..z}; printf 'h\n%.0s' 1 2 3; } | ./kelime-avi > out.txt
+          grep -q "OYUNCU KARTI" out.txt
+          grep -Eq "KAZANDIN|KAYBETTIN" out.txt
+          head -1 ci-oyuncu_profil.txt | grep -q '^1'
